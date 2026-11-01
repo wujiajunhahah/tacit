@@ -452,7 +452,8 @@ async function handoff(): Promise<void> {
     selection: currentSelection(),
   });
   s.tracker.suppress(800);
-  const copied = await copyText(packet.markdown);
+  // The packet carries other sites: if the clipboard refuses, it fails rather than pass through the page's DOM.
+  const copied = await copyText(packet.markdown, { fallback: false });
   s.preview = packet.markdown;
   const smaller = packet.tokens < packet.fullPageTokens;
   const size = smaller ? `~${packet.tokens} tokens instead of ~${packet.fullPageTokens}` : `~${packet.tokens} tokens, with how you got here`;
@@ -545,7 +546,7 @@ const handlers = {
 
 function onFoldClick(e: MouseEvent): void {
   const el = (e.target as Element | null)?.closest?.('[data-tacit-folded]');
-  if (!el || !session) return;
+  if (!e.isTrusted || !el || !session) return;
   // A fold is Tacit's own control: neither the page nor the click tracker should see this click.
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -569,11 +570,13 @@ function pick(n: number): void {
 }
 
 function onKeyUp(e: KeyboardEvent): void {
-  if (e.key === 'Alt') capsule?.showKeys(false);
+  if (e.isTrusted && e.key === 'Alt') capsule?.showKeys(false);
 }
 
 function onKey(e: KeyboardEvent): void {
-  if (!session || !capsule || isEditable(e.target)) return;
+  // Only the user's own keys: a page that dispatches ⌥1 would state a goal for them, one that dispatches ⌥⇧C would copy
+  // what Tacit knows from other sites.
+  if (!e.isTrusted || !session || !capsule || isEditable(e.target)) return;
   if (e.key === 'Alt') {
     capsule.showKeys(true);
     return;

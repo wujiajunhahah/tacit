@@ -10,7 +10,7 @@ import type { Page } from 'playwright';
 import { HARNESS_ORIGIN, HARNESS_PORT, authHeader, type Block, type CurrentContextResponse } from '../core';
 import { startHarness } from '../daemon/server';
 import { startDemo } from '../demo/serve';
-import { capsuleText, launch, openSlip, pairWith, ROOT, searchThenOpen as openFrom } from './browser';
+import { capsuleText, launch, openSlip, pairWith, ROOT, searchThenOpen as openFrom, type TacitBrowser } from './browser';
 
 const headed = process.argv.includes('--headed');
 const live = process.argv.includes('--live');
@@ -148,6 +148,10 @@ async function feedFlow(page: Page): Promise<void> {
   check('feed: posts loaded by infinite scroll are read too', after > before, `${before} → ${after}`);
 
   const runsBefore = await page.locator('[data-tacit-fold-label]').count();
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-tacit-folded]')?.click());
+  await page.waitForTimeout(300);
+  const runsForged = await page.locator('[data-tacit-fold-label]').count();
+  check('feed: a click the page makes up does not open a fold', runsBefore > 0 && runsForged === runsBefore, `${runsBefore} → ${runsForged} folds`);
   const label = page.locator('[data-tacit-fold-label]').first();
   if (await label.count()) {
     await label.scrollIntoViewIfNeeded();
@@ -298,6 +302,153 @@ async function askFlow(): Promise<void> {
   }
 }
 
+/** What the extension kept of the last visit to `url`, and every action it recorded, from its own storage. */
+async function recorded(b: TacitBrowser, url: string) {
+  // The trail is written 300 ms after it changes.
+  await new Promise((r) => setTimeout(r, 600));
+  return b.worker.evaluate(async (url) => {
+    const s = await chrome.storage.local.get(['tacit:trail', 'tacit:ledger']);
+    type Kept = { url: string; statedIntent?: { text: string }; selections: unknown[]; copies: unknown[]; arrival: Record<string, unknown> };
+    const v = ((s['tacit:trail'] ?? []) as Kept[]).filter((x) => x.url === url).at(-1);
+    const actions = ((s['tacit:ledger'] ?? []) as { kind: string; state: string }[]).map((e) => `${e.kind}:${e.state}`);
+    return { stated: v?.statedIntent?.text ?? null, selections: v?.selections.length ?? 0, copies: v?.copies.length ?? 0, arrival: v?.arrival ?? null, actions };
+  }, url);
+}
+
+/** The page's own scripts cannot act for the user: keys, clicks, selections and copies they make up change nothing. */
+async function forgedFlow(): Promise<void> {
+  const b = await launch({ headless: !headed });
+  try {
+    const page = await b.context.newPage();
+    // No context yet, so Tacit asks: ⌥1–3 would state a goal, ⌥⇧C would copy the packet.
+    await page.goto(`${site}/article.html`);
+    await capsuleText(page);
+    await page.evaluate(() => navigator.clipboard.writeText('untouched'));
+    await page.evaluate(() => {
+      const paras = [...document.querySelectorAll('p')].filter((p) => (p.textContent ?? '').length > 60);
+      const select = (i: number) => getSelection()!.selectAllChildren(paras[i]!);
+      const alt = (code: string, shiftKey = false) => document.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, altKey: true, shiftKey, bubbles: true }));
+      select(0);
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      select(1);
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown', shiftKey: true, bubbles: true }));
+      select(2);
+      document.dispatchEvent(new ClipboardEvent('copy', { bubbles: true }));
+      for (const code of ['Digit1', 'Digit2', 'Digit3']) alt(code);
+      alt('KeyC', true);
+      getSelection()!.removeAllRanges();
+      // The test build leaves the slip open, so here the page can reach its buttons; a click it makes up still does nothing.
+      const slip = document.querySelector('tacit-capsule')!.shadowRoot!;
+      slip.querySelector<HTMLElement>('[data-choice]')?.click();
+      slip.querySelector<HTMLElement>('[data-act="handoff"]')?.click();
+    });
+    await page.waitForTimeout(900);
+    const forged = await recorded(b, page.url());
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    const actions = forged.actions.join(' ') || 'no actions';
+    check('forged: a page cannot state a goal for you, with ⌥1–3 or the slip’s choices', forged.stated === null && !actions.includes('intent:'), `${forged.stated ?? 'no goal'} · ${actions}`);
+    check('forged: a page cannot copy the packet, with ⌥⇧C or the slip’s button', clipboard === 'untouched' && !actions.includes('handoff:'), clipboard.split('\n')[0]!.slice(0, 40));
+    check('forged: selections and copies a page makes up are not recorded', forged.selections === 0 && forged.copies === 0, `${forged.selections} selections, ${forged.copies} copies`);
+
+    // The user's own input still counts: ⌥1 picks a goal, a drag selects, ⌘C or Ctrl+C copies.
+    await page.keyboard.press('Alt+Digit1');
+    await page.waitForTimeout(900);
+    const para = page.locator('p', { hasText: 'Every day I watch' });
+    await para.scrollIntoViewIfNeeded();
+    const box = (await para.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 8, box.y + box.height - 4, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.press('ControlOrMeta+KeyC');
+    await page.waitForTimeout(900);
+    const real = await recorded(b, page.url());
+    check('forged: the user’s own ⌥1, selection and copy still count', real.stated !== null && real.selections > 0 && real.copies > 0, `${real.stated} · ${real.selections} selections, ${real.copies} copies`);
+  } finally {
+    await b.close();
+  }
+}
+
+/** A page that turns the clipboard off gets nothing from it: the packet is never put in its DOM to be copied there. */
+async function blockedClipboardFlow(): Promise<void> {
+  const b = await launch({ headless: !headed });
+  try {
+    const page = await b.context.newPage();
+    // Any site can switch the clipboard API off for itself, as this repository page now does.
+    await page.route('**/repo.html*', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'permissions-policy': 'clipboard-write=()' } });
+    });
+    await searchThenOpen(page, 'install reflex', 'repo.html');
+    const line = await capsuleText(page);
+    // What the page's own script would see: every textarea anyone adds to its DOM.
+    await page.evaluate(() => {
+      const w = window as unknown as { seen: string[] };
+      w.seen = [];
+      new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => n.nodeName === 'TEXTAREA' && w.seen.push((n as HTMLTextAreaElement).value)))).observe(document.documentElement, { childList: true, subtree: true });
+    });
+    const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
+    await page.keyboard.press('Alt+Shift+KeyC');
+    await page.waitForTimeout(700);
+    const note = await toastText(page);
+    const packet = await seen();
+    check('blocked clipboard: ⌥⇧C says the copy failed, and the packet never enters the page', note.startsWith('Clipboard blocked here') && packet.length === 0, `${note} · ${packet.length} textareas`);
+    await page.keyboard.press('Alt+Enter');
+    await page.waitForTimeout(700);
+    const command = await seen();
+    check('blocked clipboard: copying a command from the page still falls back', /^Copy .*install/i.test(line) && command.some((t) => t.includes('npm install')), `${line} · ${command.join(' | ')}`);
+  } finally {
+    await b.close();
+  }
+}
+
+/** Leaving a never-read page: the next page keeps neither its address nor the search run there. */
+async function skippedReferrerFlow(): Promise<void> {
+  const b = await launch({ headless: !headed });
+  try {
+    await b.worker.evaluate(async () => {
+      const key = 'tacit:settings';
+      const s = ((await chrome.storage.local.get(key))[key] ?? {}) as { excludedDomains?: string[] };
+      await chrome.storage.local.set({ [key]: { ...s, excludedDomains: [...(s.excludedDomains ?? []), '127.0.0.1/search.html'] } });
+    });
+    const page = await b.context.newPage();
+    await page.goto(`${site}/search.html?q=decision+latency`);
+    await page.waitForTimeout(1200);
+    const readThere = await page.locator('tacit-capsule').count();
+    await page.locator('a[href*="article.html"]:not([href*="#"])').first().click();
+    await page.waitForURL(/article\.html/);
+    await capsuleText(page);
+    const referrer = await page.evaluate(() => document.referrer);
+    const { arrival } = await recorded(b, page.url());
+    check(
+      'skipped site: the next page keeps neither its address nor its search',
+      readThere === 0 && referrer.includes('q=decision') && !!arrival && !arrival.fromUrl && !arrival.searchQuery && !arrival.viaLabel,
+      JSON.stringify(arrival),
+    );
+  } finally {
+    await b.close();
+  }
+}
+
+/** As it ships, the slip is closed to the page, and the keys still work. Tests cannot look inside, so only this. */
+async function releaseFlow(): Promise<void> {
+  const b = await launch({ headless: !headed, release: true });
+  try {
+    const page = await b.context.newPage();
+    await page.goto(`${site}/article.html`);
+    const host = page.locator('tacit-capsule');
+    await host.waitFor({ state: 'attached', timeout: 8000 });
+    await page.waitForTimeout(400);
+    check('release build: the page cannot see inside the slip', !(await host.evaluate((el) => el.shadowRoot !== null)));
+    await page.keyboard.press('Alt+Shift+KeyC');
+    await page.waitForTimeout(700);
+    const packet = await page.evaluate(() => navigator.clipboard.readText());
+    check('release build: ⌥⇧C still copies the packet', packet.startsWith('# Context: '), packet.split('\n')[0] ?? '');
+  } finally {
+    await b.close();
+  }
+}
+
 /** Reading with the pointer is off until the user turns it on; then a passage the pointer rests on becomes context. */
 async function pointerFlow(): Promise<void> {
   const b = await launch({ headless: !headed });
@@ -315,6 +466,20 @@ async function pointerFlow(): Promise<void> {
     const page = await b.context.newPage();
     await searchThenOpen(page, 'decision latency', 'article.html');
     await capsuleText(page);
+    // A pointer the page makes up, resting on a passage for longer than the threshold, reads nothing.
+    const decoy = page.locator('h2:has-text("System One decisions") ~ p').first();
+    const decoyText = (await decoy.innerText()).slice(0, 40);
+    await decoy.evaluate(async (el) => {
+      const r = el.getBoundingClientRect();
+      for (let i = 0; i < 15; i++) {
+        el.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 40, clientY: r.top + 10, bubbles: true }));
+        await new Promise((ok) => setTimeout(ok, 100));
+      }
+    });
+    await page.keyboard.press('Alt+Shift+KeyC');
+    await page.waitForTimeout(500);
+    const madeUp = await page.evaluate(() => navigator.clipboard.readText());
+    check('pointer: a pointer the page makes up reads nothing', madeUp.startsWith('# Context: ') && !madeUp.split('\n').some((l) => l.startsWith('- read closely') && l.includes(decoyText)), decoyText);
     const para = page.locator('h2:has-text("The context ledger") ~ p').first();
     await para.scrollIntoViewIfNeeded();
     const box = (await para.boundingBox())!;
@@ -401,6 +566,10 @@ try {
   await harnessChecks(page);
   await mcpFlow();
   await askFlow();
+  await forgedFlow();
+  await blockedClipboardFlow();
+  await skippedReferrerFlow();
+  await releaseFlow();
   await pointerFlow();
   await chineseFlow();
   await darkFlow();

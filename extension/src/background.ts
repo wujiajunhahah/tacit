@@ -24,7 +24,7 @@ import {
   type Visit,
 } from '../../core';
 import type { DecideReply, HarnessStatus, IntentReply, PendingClick, StatusReply, ToBackground, ToContent, VisitPatch, VisitStartReply } from './messages';
-import { loadSettings } from './settings';
+import { isSkipped, loadSettings } from './settings';
 
 interface Nav {
   url: string;
@@ -111,21 +111,26 @@ export function computeArrival(a: {
   click?: PendingClick;
   newTab: boolean;
   now?: number;
+  /** Never-read and paused sites. */
+  skipped?: (url: string) => boolean;
 }): Arrival {
   const now = a.now ?? Date.now();
+  // A way in from a skipped site is not kept: not its address or title, nor the search or link text taken from it.
+  const skipped = (url: string | undefined) => !!url && !!a.skipped?.(url);
   const nav = a.nav && sameDocument(a.nav.url, a.url) && now - a.nav.at < 60_000 ? a.nav : undefined;
   const qualifiers = nav?.qualifiers ?? [];
-  if (qualifiers.includes('forward_back')) return { kind: 'back_forward', fromUrl: a.prev?.url, fromTitle: a.prev?.title };
+  if (qualifiers.includes('forward_back')) return skipped(a.prev?.url) ? { kind: 'back_forward' } : { kind: 'back_forward', fromUrl: a.prev?.url, fromTitle: a.prev?.title };
   if (nav?.transition === 'reload') return { kind: 'reload' };
   const redirected = qualifiers.includes('server_redirect') || qualifiers.includes('client_redirect');
-  const requestedQuery = redirected && a.requested && now - a.requested.at < 60_000 ? searchQueryOf(a.requested.url) : undefined;
+  const requestedQuery = redirected && a.requested && now - a.requested.at < 60_000 && !skipped(a.requested.url) ? searchQueryOf(a.requested.url) : undefined;
   if (requestedQuery) return { kind: 'search', fromUrl: a.requested!.url, searchQuery: requestedQuery };
   if (nav && ['typed', 'generated', 'keyword'].includes(nav.transition)) return { kind: 'typed' };
   if (nav?.transition === 'auto_bookmark') return { kind: 'bookmark' };
 
   const fromUrl = a.prev?.url ?? (a.referrer || undefined);
+  if (skipped(fromUrl)) return { kind: a.newTab ? 'new_tab' : 'unknown' };
   const click = a.click && (sameDocument(a.click.href, a.url) || now - a.click.at < 15_000) ? a.click : undefined;
-  const searchQuery = searchQueryOf(fromUrl) ?? (a.prev?.arrival.kind === 'search' && a.prev.domain === domainOf(a.url) ? a.prev.arrival.searchQuery : undefined);
+  const searchQuery = searchQueryOf(fromUrl) ?? (a.prev?.arrival.kind === 'search' && a.prev.domain === domainOf(a.url) && !skipped(a.prev.arrival.fromUrl) ? a.prev.arrival.searchQuery : undefined);
   const base = { fromUrl, fromTitle: a.prev?.title, viaLabel: click?.label, searchQuery };
   if (click?.viaTacit) return { kind: 'tacit', ...base };
   if (a.newTab && !searchQueryOf(fromUrl)) return { kind: 'new_tab', ...base };
@@ -280,6 +285,7 @@ async function decide(req: DecisionRequest): Promise<DecisionResponse> {
 }
 
 async function startVisit(msg: Extract<ToBackground, { type: 'visit:start' }>, tabId: number): Promise<VisitStartReply> {
+  const settings = await loadSettings();
   const t = tab(tabId);
   const sameTab = findVisit(t.visitId);
   const opener = t.openerTabId != null ? state.tabs[String(t.openerTabId)] : undefined;
@@ -299,7 +305,7 @@ async function startVisit(msg: Extract<ToBackground, { type: 'visit:start' }>, t
     startedAt: msg.startedAt,
     dwellMs: 0,
     maxScroll: 0,
-    arrival: computeArrival({ url: msg.url, referrer: msg.referrer, nav: t.nav, requested: t.requested, prev, click, newTab }),
+    arrival: computeArrival({ url: msg.url, referrer: msg.referrer, nav: t.nav, requested: t.requested, prev, click, newTab, skipped: (url) => isSkipped(url, settings) }),
     searchQuery: searchQueryOf(msg.url),
     selections: [],
     copies: [],

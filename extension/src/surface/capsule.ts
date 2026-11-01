@@ -30,6 +30,9 @@ export interface CapsuleHandlers {
   pause(): void;
 }
 
+/** Defined by every build in scripts/build.ts: true only in the test build the browser tests load. */
+declare const __TACIT_TEST__: boolean | undefined;
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const USER_WORDS = new Set(['stated', 'search', 'selection', 'copy']);
@@ -91,7 +94,10 @@ export class Capsule {
   mount(): void {
     if (this.host?.isConnected) return;
     this.host = document.createElement(HOST_TAG);
-    this.root = this.host.attachShadow({ mode: 'open' });
+    // Closed, so the page's scripts can neither read the slip (the packet, searches from other sites) nor reach its
+    // buttons. The browser tests see inside it in their own build; Tacit as a page script (/try) has nothing to hide.
+    const open = (typeof __TACIT_TEST__ !== 'undefined' && __TACIT_TEST__) || '__TACIT_WEB__' in globalThis;
+    this.root = this.host.attachShadow({ mode: open ? 'open' : 'closed' });
     // A page may have removed the old line without destroy(): nothing of it is on screen any more.
     this.shown = {};
     this.root.innerHTML = `<style>${CAPSULE_CSS}</style><div class="tc" data-mode="quiet"><div class="slip" role="dialog" aria-label="Tacit"></div><div class="line" role="button" tabindex="0"><span class="glyph" aria-hidden="true"></span><span class="lc"></span></div><div class="sr" role="status" aria-live="polite"></div></div>`;
@@ -270,6 +276,8 @@ export class Capsule {
   }
 
   private onClick(e: Event): void {
+    // Only the user's own clicks press Tacit's buttons.
+    if (!e.isTrusted) return;
     const target = e.target as Element;
     const choice = target.closest('[data-choice]');
     if (choice) {

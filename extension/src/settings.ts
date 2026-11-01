@@ -46,9 +46,24 @@ export function patternMatches(host: string, path: string, pattern: string): boo
   return !prefix || lower === prefix || lower.startsWith(`${prefix}/`) || lower.startsWith(`${prefix}?`);
 }
 
+/** On the never-read list, or on a site paused on its own. */
+function listed(host: string, path: string, s: Settings): boolean {
+  return [...s.pausedDomains, ...s.excludedDomains].some((p) => patternMatches(host, path, p));
+}
+
 export function isActiveAt(host: string, path: string, s: Settings): boolean {
-  if (s.paused) return false;
-  return ![...s.pausedDomains, ...s.excludedDomains].some((p) => patternMatches(host, path, p));
+  return !s.paused && !listed(host, path, s);
+}
+
+/** Whether an address is on a site Tacit never reads or has paused: nothing of it is kept, not even as a way in. */
+export function isSkipped(url: string, s: Settings): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return listed(u.hostname, u.pathname, s);
 }
 
 export function isActiveOn(domain: string, s: Settings): boolean {

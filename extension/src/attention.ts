@@ -65,10 +65,19 @@ export function startAttention(initial: AttentionConfig, onChange: () => void): 
     },
     opt,
   );
-  document.addEventListener('keydown', () => (lastActivity = Date.now()), opt);
+  // Keys and the pointer count only when they are the user's: a page can dispatch these events itself, and a pointer it
+  // made up would make any passage read closely.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.isTrusted) lastActivity = Date.now();
+    },
+    opt,
+  );
   document.addEventListener(
     'pointermove',
     (e) => {
+      if (!e.isTrusted) return;
       const now = Date.now();
       lastActivity = now;
       if (!config.pointer) return;
@@ -80,7 +89,13 @@ export function startAttention(initial: AttentionConfig, onChange: () => void): 
     },
     opt,
   );
-  document.documentElement.addEventListener('pointerleave', () => (pointer = { ...pointer, id: undefined }), opt);
+  document.documentElement.addEventListener(
+    'pointerleave',
+    (e) => {
+      if (e.isTrusted) pointer = { ...pointer, id: undefined };
+    },
+    opt,
+  );
 
   /** How many pixels of the reading band a passage fills. */
   const bandShare = (id: string): number => {

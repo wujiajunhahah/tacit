@@ -88,13 +88,15 @@ export function startTracker(onEvent: (e: TrackEvent, click?: Click) => void): T
     push(state.selections, { text, at: Date.now() }, 20);
     onEvent('selection');
   };
-  document.addEventListener('mouseup', () => setTimeout(readSelection, 0), opt);
-  document.addEventListener('keyup', (e) => e.shiftKey && readSelection(), opt);
+  // Only the user's own input counts: a page can dispatch these events itself. It can still change the selection under
+  // a real mouse-up, or the text of a real copy, so what is selected or copied is page content, never the user's words.
+  document.addEventListener('mouseup', (e) => e.isTrusted && setTimeout(readSelection, 0), opt);
+  document.addEventListener('keyup', (e) => e.isTrusted && e.shiftKey && readSelection(), opt);
 
   document.addEventListener(
     'copy',
-    () => {
-      if (Date.now() < suppressUntil) return;
+    (e) => {
+      if (!e.isTrusted || Date.now() < suppressUntil) return;
       const text = clip(window.getSelection()?.toString() ?? '', 2000);
       if (text.length < 3) return;
       push(state.copies, { text, at: Date.now() }, 20);

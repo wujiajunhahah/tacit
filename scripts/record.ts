@@ -75,7 +75,7 @@ try {
   await caption(page, '⌥⇧C  copy the page for your agent', 600);
   await page.keyboard.press('Alt+Shift+KeyC');
   await page.waitForTimeout(1800);
-  await page.locator('tacit-capsule [data-act="note"]').dispatchEvent('click');
+  await page.locator('tacit-capsule [data-act="note"]').click();
   await caption(page, 'A few hundred tokens instead of the whole page', 3200);
   await page.mouse.move(60, 60);
 

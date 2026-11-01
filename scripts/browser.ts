@@ -7,7 +7,10 @@ import { chromium, type BrowserContext, type Page, type Worker } from 'playwrigh
 import { HARNESS_ORIGIN } from '../core';
 
 export const ROOT = new URL('..', import.meta.url).pathname;
+/** The extension as it ships, and as people load it. */
 export const EXTENSION = join(ROOT, 'extension');
+/** The same extension built for tests by scripts/build.ts: its slip is open, so tests can look inside. */
+export const TEST_EXTENSION = join(ROOT, '.build/extension-test');
 /** Tests only talk to local servers; a system proxy that does not exempt loopback would swallow them. */
 export const LOCAL_ONLY = ['--proxy-server=direct://', '--proxy-bypass-list=*'];
 
@@ -18,12 +21,14 @@ export interface TacitBrowser {
   close(): Promise<void>;
 }
 
+/** Loads the test build, or with `release`, the extension as it ships, whose slip a test cannot see into. */
 export async function launch(
-  opts: { headless?: boolean; width?: number; height?: number; colorScheme?: 'light' | 'dark'; videoDir?: string; lang?: string } = {},
+  opts: { headless?: boolean; width?: number; height?: number; colorScheme?: 'light' | 'dark'; videoDir?: string; lang?: string; release?: boolean } = {},
 ): Promise<TacitBrowser> {
   const profile = mkdtempSync(join(tmpdir(), 'tacit-profile-'));
   const width = opts.width ?? 1440;
   const height = opts.height ?? 900;
+  const extension = opts.release ? EXTENSION : TEST_EXTENSION;
   // Tacit follows the browser's language; pin it, so runs do not depend on the machine.
   const lang = opts.lang ?? 'en-US';
   const context = await chromium.launchPersistentContext(profile, {
@@ -35,7 +40,7 @@ export async function launch(
     colorScheme: opts.colorScheme ?? 'light',
     locale: lang,
     permissions: ['clipboard-read', 'clipboard-write'],
-    args: [...LOCAL_ONLY, `--lang=${lang}`, `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+    args: [...LOCAL_ONLY, `--lang=${lang}`, `--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   const extensionId = new URL(worker.url()).host;

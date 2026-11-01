@@ -23,7 +23,7 @@ Code: the three `chrome.webNavigation` listeners and `computeArrival()` in `exte
 ### clipboardWrite
 
 ```text
-Tacit writes to the clipboard only when the user asks. Alt+Shift+C (or "Copy for agent") copies a Markdown context packet of the current page, to paste into an AI agent; a copy suggestion copies a command from a code block on the page. The permission keeps this working where the asynchronous Clipboard API is unavailable (plain-http pages) or blocked by the site, through the document.execCommand('copy') fallback. Tacit never reads the clipboard.
+Tacit writes to the clipboard only when the user asks. Alt+Shift+C (or "Copy for agent") copies a Markdown context packet of the current page, to paste into an AI agent; a copy suggestion copies a command from a code block on the page. The permission keeps a copy suggestion working where the site blocks the asynchronous Clipboard API, through the document.execCommand('copy') fallback. The context packet never takes that path, because the fallback passes the text through the page: where the API is blocked, Alt+Shift+C says the copy failed. Tacit never reads the clipboard.
 ```
 
 Code: `extension/src/clipboard.ts`, `handoff()` and `copyAction()` in `extension/src/content.ts`.

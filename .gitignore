@@ -8,3 +8,4 @@ dist/
 .DS_Store
 docs/tacit-demo.mp4
 docs/screenshots/smoke.png
+.build/
