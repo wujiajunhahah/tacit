@@ -44,7 +44,7 @@ Report it privately: open **Security → Report a vulnerability** on this reposi
 
 ### A web page could act for you and read the context packet
 
-Affected: v0.1.0 to v0.2.0, and `main` before the fix. Fixed in 0.3.0 (unreleased).
+Affected: v0.1.0 to v0.2.0, and `main` before the fix. Fixed in [v0.3.0](https://github.com/wujiajunhahah/tacit/releases/tag/v0.3.0).
 
 - Tacit's keys, the slip's buttons and folds, the selection and copy tracking, and reading with the pointer did not check that the input was yours. A page's script could dispatch ⌥1 to state one of the page's own headings as your goal. For 45 minutes Tacit then gave it to your agents as what you were after, in the brief that `tacit brief` and the prompt hooks hand them as "they said so", with no click from you. It could dispatch ⌥⇧C to copy the context packet, which carries the titles, addresses and searches of your last five visits on other sites, and read it from the slip's open shadow root or, where the page had turned the Clipboard API off, from the textarea Tacit briefly put in the page to copy it. It could also make up the selections and copies Tacit records and, with "Read with the pointer" on, the passages you read closely.
 - Following a link out of a site on the skip list, or a paused one, the next page could record that site's address, as the browser gave it in the referrer, and the search in it, as where you came from.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 · unreleased
+## 0.3.0 · 2026-12-07
 
 A context engine for every harness, and Jev at the center of the loop: decisions from any model you choose, or none at all, never slower than the page.
 
@@ -40,6 +40,8 @@ A context engine for every harness, and Jev at the center of the loop: decisions
   - After the computer sleeps, or the network changes, the harness drains the connections that died and sends requests on fresh ones, instead of timing out on each dead one until it is restarted.
   - Open, the slip numbers its rows and 1–3 alone picks one. Copying a short page for an agent no longer claims to be smaller than the page, and a passage read twice appears once in the packet.
 - **Fixes.** When a model says nothing on the page fits, the line no longer offers the runner-up; it says what you are after. Section numbers and footnote marks (`4.1`, `[12]`) are never candidates. References, comments and "see also" in Chinese (参考文献, 评论) now rank low, as they always did in English: the pattern ended in an ASCII-only `\b`; and they are never jump targets. When every model fails, the extension keeps its own ranking instead of the harness's simpler one. The code engine reads the intent and the post the extension actually sends. A dropped connection is no longer reported as a timeout. Labels repeated beside every item ("edit", "编辑") are furniture, not next steps, and a page that is mostly links, like Hacker News, is read as its list of links.
+- **Just the extension.** [GUIDE.md](GUIDE.md#just-the-extension), also in 简体中文, says how to load the extension from a release, with no Bun and no harness: the line, the jumps and ⌥⇧C work on their own.
+- **The store kit, for 0.3.0.** `docs/store` says where decisions can go and exactly what each request holds, that the extension keeps the harness's pairing token, and that pages asking for a password are never read. The listing describes the packet, the agents and the models as they are now, and the screenshots are re-rendered from this build.
 - **Tests.** 231 unit tests, 56 end-to-end checks with pairing (a page's made-up keys, clicks, pointer, selections and copies; a page that turns the clipboard off; the extension as it ships), 20 checks of the page runtime, 5 real sites, and every agent installed here against a stand-in model.
 
 ## 0.2.0 · 2026-10-21

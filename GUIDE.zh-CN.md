@@ -15,6 +15,10 @@ bun install && bun run build && bun run demo
 
 打开 [127.0.0.1:7777/try](http://127.0.0.1:7777/try)，搜 "decision latency"，点开第一个结果。页面底部那一行字就是 Tacit。打开 `/try/off` 可以关掉。
 
+## 只装扩展
+
+不用 Bun，也不用 harness。从[最新的 Release](https://github.com/wujiajunhahah/tacit/releases/latest) 下载 `tacit-extension-*.zip` 并解压。打开 `chrome://extensions`，开启开发者模式，点"加载已解压的扩展程序"，选择解压出来的文件夹。页面底部那一行字、跳转和 ⌥⇧C 都能直接用；弹窗会显示"还没有和 harness 配对"，这只影响 agent 和面板。以后更新时，用新版的文件替换这个文件夹里的内容，再点 Tacit 卡片上的刷新箭头。换一个文件夹加载，等于重新装一个 Tacit，之前的浏览轨迹不会带过去。
+
 ## 让 agent 帮你装
 
 把这段话粘贴给 Claude Code、Cursor、Codex 或任何编程 agent：

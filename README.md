@@ -260,7 +260,7 @@ The [privacy policy](PRIVACY.md) lists everything Tacit reads, where it goes, ex
 
 ## Status
 
-A working prototype, checked in a real browser on every push: 224 unit tests; a 45-check end-to-end run (real Chromium, the built extension, the demo site, the harness, pairing, the dashboard and an MCP client); and 20 checks of the page runtime, including an X-style virtual timeline. `bun run live` runs the extension on five real sites (Wikipedia in English and Chinese, GitHub, MDN, Hacker News), with real models when a key is set. `bun run agents:check` runs Claude Code, Codex, Gemini CLI and OpenCode, as installed, against a stand-in model.
+A working prototype, checked in a real browser on every push: 231 unit tests; a 56-check end-to-end run (real Chromium, the built extension, the demo site, the harness, pairing, the dashboard, an MCP client, and a page that makes up keys, clicks and copies); and 20 checks of the page runtime, including an X-style virtual timeline. `bun run live` runs the extension on five real sites (Wikipedia in English and Chinese, GitHub, MDN, Hacker News), with real models when a key is set. `bun run agents:check` runs Claude Code, Codex, Gemini CLI and OpenCode, as installed, against a stand-in model.
 
 - [x] Extension: senses, intent, the line, focus, folds, handoff
 - [x] Harness: local ledger, search in English and Chinese, a dashboard that is a context library

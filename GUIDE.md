@@ -15,6 +15,10 @@ bun install && bun run build && bun run demo
 
 Open [127.0.0.1:7777/try](http://127.0.0.1:7777/try), search "decision latency", and open the first result. The line at the bottom of the page is Tacit. `/try/off` turns it off again.
 
+## Just the extension
+
+No Bun, no harness. Download `tacit-extension-*.zip` from the [latest release](https://github.com/wujiajunhahah/tacit/releases/latest) and unzip it. Open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the unzipped folder. The line, the jumps and ⌥⇧C work on their own; the popup says "Not paired with the harness", which only matters for agents and the dashboard. To update, replace the folder's contents with the new release's and click the reload arrow on Tacit's card. Loading a different folder installs Tacit afresh, without your trail.
+
 ## Set it up with your agent
 
 Paste this into Claude Code, Cursor, Codex or any coding agent:

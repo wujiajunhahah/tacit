@@ -260,7 +260,7 @@ flowchart LR
 
 ## 进展
 
-一个能用的原型，每次推送都在真实浏览器里验证：224 个单元测试；45 项端到端检查（真实 Chromium、构建好的扩展、demo 站点、harness、配对、dashboard 和一个 MCP 客户端）；以及 20 项网页运行时检查，包括一个仿 X 的虚拟时间线。`bun run live` 在五个真实网站上跑扩展（中英文维基百科、GitHub、MDN、Hacker News），设了 key 时连真实模型一起测。`bun run agents:check` 让本机装的 Claude Code、Codex、Gemini CLI 和 OpenCode 对着替身模型各跑一遍。
+一个能用的原型，每次推送都在真实浏览器里验证：231 个单元测试；56 项端到端检查（真实 Chromium、构建好的扩展、demo 站点、harness、配对、dashboard、一个 MCP 客户端，以及一个伪造按键、点击和复制的页面）；以及 20 项网页运行时检查，包括一个仿 X 的虚拟时间线。`bun run live` 在五个真实网站上跑扩展（中英文维基百科、GitHub、MDN、Hacker News），设了 key 时连真实模型一起测。`bun run agents:check` 让本机装的 Claude Code、Codex、Gemini CLI 和 OpenCode 对着替身模型各跑一遍。
 
 - [x] 扩展：感知、意图、那一行字、专注、折叠、交接
 - [x] harness：本地账本、中英文搜索、作为上下文资料库的 dashboard
